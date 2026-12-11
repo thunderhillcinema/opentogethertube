@@ -143,6 +143,41 @@ describe("POST /api/room/:name/playback", () => {
 		expect(resp.body.isPlaying).toBe(false);
 	});
 
+	it("skip ends the current item and plays the next one queued", async () => {
+		await materialize();
+		const room = (await roommanager.getRoom("channel_1")).unwrap();
+
+		await request(app)
+			.post("/api/room/channel_1/playback")
+			.set("Authorization", `Bearer ${token}`)
+			.send({ action: "play" })
+			.expect(200);
+		expect(room.currentSource).toMatchObject({ id: "vid_a" });
+
+		const resp = await request(app)
+			.post("/api/room/channel_1/playback")
+			.set("Authorization", `Bearer ${token}`)
+			.send({ action: "skip" })
+			.expect(200);
+
+		expect(resp.body.isPlaying).toBe(true);
+		expect(room.currentSource).toMatchObject({ id: "vid_b" });
+	});
+
+	it("skip on a cold room plays the first item, never skipping it", async () => {
+		await materialize();
+		const room = (await roommanager.getRoom("channel_1")).unwrap();
+
+		await request(app)
+			.post("/api/room/channel_1/playback")
+			.set("Authorization", `Bearer ${token}`)
+			.send({ action: "skip" })
+			.expect(200);
+
+		expect(room.isPlaying).toBe(true);
+		expect(room.currentSource).toMatchObject({ id: "vid_a" });
+	});
+
 	it("404s for a room that does not exist", async () => {
 		const resp = await request(app)
 			.post("/api/room/channel_nope/playback")

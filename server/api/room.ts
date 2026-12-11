@@ -15,6 +15,7 @@ import {
 	type UpdateQueueItemRequest,
 	type PlaybackRequest,
 	type SeekRequest,
+	type SkipRequest,
 } from "ott-common/models/messages.js";
 import storage from "../storage.js";
 import { Grants } from "ott-common/permissions.js";
@@ -532,6 +533,15 @@ const roomPlayback: RequestHandler<
 	}
 	const room = result.value;
 
+	// "skip" ends the current item and plays the next one queued: what a conductor
+	// uses to put a chosen film on screen while another is still current (a
+	// live night's cue, Thunder Hill). Skipped before the dequeue below, so it
+	// never skips the item that dequeue would make current.
+	if (body.action === "skip" && room.currentSource !== null) {
+		const skipRequest: SkipRequest = { type: RoomRequestType.SkipRequest };
+		await room.processUnauthorizedRequest(skipRequest, { token: req.token });
+	}
+
 	// A room that was just given a queue has no current item until the next update() tick, and
 	// that tick resets the position to the item's start. Pulling the item now means a position
 	// set by this request is not silently overwritten a moment later.
@@ -550,7 +560,7 @@ const roomPlayback: RequestHandler<
 	if (body.action !== "seek") {
 		const playbackRequest: PlaybackRequest = {
 			type: RoomRequestType.PlaybackRequest,
-			state: body.action === "play",
+			state: body.action === "play" || body.action === "skip",
 		};
 		await room.processUnauthorizedRequest(playbackRequest, { token: req.token });
 	}

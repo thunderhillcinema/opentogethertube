@@ -146,7 +146,7 @@ export const RoomSettingsSchema = z
  */
 export const OttApiRequestRoomPlaybackSchema = z
 	.object({
-		action: z.enum(["play", "pause", "seek"]),
+		action: z.enum(["play", "pause", "seek", "skip"]),
 		position: z.number().nonnegative().finite().optional(),
 	})
 	.strict()
