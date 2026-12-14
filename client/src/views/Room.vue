@@ -31,7 +31,7 @@
 				<div class="video-subcontainer">
 					<div class="player-container" ref="playerContainer">
 						<OmniPlayer
-							:source="store.state.room.currentSource"
+							:source="roomView.currentSource"
 							:show-add-hint="false"
 							:start-muted="shieldPlayerSurface"
 							@apiready="onPlayerApiReady"
@@ -139,7 +139,7 @@
 						ref="playerContainer"
 					>
 						<OmniPlayer
-							:source="store.state.room.currentSource"
+							:source="roomView.currentSource"
 							:show-add-hint="!isProjectionMode || isProjectionist"
 							:start-muted="shieldPlayerSurface"
 							@apiready="onPlayerApiReady"
@@ -399,6 +399,7 @@ import { KeyboardShortcuts, RoomKeyboardShortcutsKey } from "@/util/keyboard-sho
 import VideoControls from "@/components/controls/VideoControls.vue";
 import AudiencePlayButton from "@/components/AudiencePlayButton.vue";
 import { usePlaybackStall } from "@/util/playback-stall";
+import { parseDelay, positionOf, useDelayedRoom } from "@/util/delayed-room";
 import RestoreQueue from "@/components/RestoreQueue.vue";
 import VoteSkip from "@/components/VoteSkip.vue";
 import { waitForToken } from "@/util/token";
@@ -492,6 +493,31 @@ export default defineComponent({
 		// Use internal ref that gets updated, wrapped in computed for reactivity
 		const isProjectionistValue = ref(false);
 		const isProjectionist = computed(() => isProjectionistValue.value);
+
+		// THC fork: `?delay=<seconds>` — this viewer watches the whole room that
+		// many seconds late, so a reaction camera's live (which reaches them late)
+		// lines up with the film. Audience only: whoever drives the room, and
+		// whoever is on camera (opened without it), stay on the room's own time.
+		// See util/delayed-room.ts.
+		// The embedding page may set it live (`ott-view-delay`), so the delay can
+		// follow the host's live coming and going without reloading the frame —
+		// a reload would lose the tap that let this browser play sound.
+		const parentDelaySeconds = ref(0);
+		const viewDelaySeconds = computed(() =>
+			isProjectionMode.value && !isProjectionist.value
+				? Math.max(parseDelay(route.query.delay), parentDelaySeconds.value)
+				: 0,
+		);
+		const { view: roomView } = useDelayedRoom({
+			room: () => ({
+				currentSource: store.state.room.currentSource,
+				isPlaying: store.state.room.isPlaying,
+				playbackPosition: store.state.room.playbackPosition,
+				playbackStartTime: store.state.room.playbackStartTime,
+				playbackSpeed: store.state.room.playbackSpeed,
+			}),
+			delaySeconds: viewDelaySeconds,
+		});
 
 		// Reactive state for screen dimensions and fullscreen (for mobile controls detection)
 		const isMobilePortrait = ref(false);
@@ -792,24 +818,26 @@ export default defineComponent({
 		}
 
 		function timestampUpdate() {
-			if (!store.state.room.currentSource) {
+			// THC fork: the room as THIS viewer sees it — the room itself unless
+			// they watch it late (`roomView`, `?delay=`).
+			const view = roomView.value;
+			if (!view.currentSource) {
 				truePosition.value = 0;
 				sliderPosition.value = 0;
 				return;
 			}
-			truePosition.value = store.state.room.isPlaying
-				? calculateCurrentPosition(
-						store.state.room.playbackStartTime,
-						new Date(),
-						store.state.room.playbackPosition,
-						store.state.room.playbackSpeed,
-				  )
-				: store.state.room.playbackPosition;
-			sliderPosition.value = _.clamp(
-				truePosition.value,
-				0,
-				store.state.room.currentSource?.length ?? 0,
-			);
+			truePosition.value =
+				viewDelaySeconds.value > 0
+					? positionOf(view, Date.now() - viewDelaySeconds.value * 1000)
+					: view.isPlaying
+					? calculateCurrentPosition(
+							view.playbackStartTime,
+							new Date(),
+							view.playbackPosition,
+							view.playbackSpeed,
+					  )
+					: view.playbackPosition;
+			sliderPosition.value = _.clamp(truePosition.value, 0, view.currentSource?.length ?? 0);
 			relayPlayhead(sliderPosition.value);
 		}
 
@@ -833,6 +861,10 @@ export default defineComponent({
 				const handleParentMessage = (event: MessageEvent) => {
 					// Accept messages from any origin for now
 					// TODO: Add origin validation in production
+					if (event.data && event.data.type === "ott-view-delay") {
+						parentDelaySeconds.value = parseDelay(String(event.data.seconds ?? ""));
+						return;
+					}
 					if (event.data && event.data.type === "ott-projectionist-status") {
 						const newStatus = event.data.isProjectionist === true;
 						console.log(
@@ -964,10 +996,25 @@ export default defineComponent({
 
 		async function onSyncMsg(msg: ServerMessageSync) {
 			rewriteUrlToRoomName();
-			if (msg.isPlaying !== undefined && !mediaPlaybackBlocked.value) {
+			// A delayed viewer takes the room's play/pause when it reaches them (the
+			// watch below), not when the server says it.
+			if (
+				msg.isPlaying !== undefined &&
+				!mediaPlaybackBlocked.value &&
+				viewDelaySeconds.value === 0
+			) {
 				await applyIsPlaying(msg.isPlaying);
 			}
 		}
+
+		watch(
+			() => roomView.value.isPlaying,
+			async playing => {
+				if (viewDelaySeconds.value > 0 && !mediaPlaybackBlocked.value) {
+					await applyIsPlaying(playing);
+				}
+			},
+		);
 
 		function onRoomCreated() {
 			if (connection.active.value) {
@@ -1089,7 +1136,7 @@ export default defineComponent({
 
 		function onClickUnblockPlayback(): void {
 			player?.setPosition(truePosition.value);
-			applyIsPlaying(store.state.room.isPlaying);
+			applyIsPlaying(roomView.value.isPlaying);
 		}
 
 		function onPlayerApiReady() {
@@ -1112,11 +1159,11 @@ export default defineComponent({
 			} else {
 				activateVideoControls();
 			}
-			if (changeTo === store.state.room.isPlaying) {
+			if (changeTo === roomView.value.isPlaying) {
 				return;
 			}
 
-			await applyIsPlaying(store.state.room.isPlaying);
+			await applyIsPlaying(roomView.value.isPlaying);
 		}
 
 		/**
@@ -1128,13 +1175,13 @@ export default defineComponent({
 		 * control they have and needs no overlay.
 		 */
 		const { stalled: playbackStalled } = usePlaybackStall({
-			roomPlaying: computed(() => store.state.room.isPlaying),
+			roomPlaying: computed(() => roomView.value.isPlaying),
 			localPlaying,
 			enabled: shieldPlayerSurface,
 			// Read from the store rather than the `currentSource` computed below
 			// — that one is declared later in this setup and would be in its
 			// temporal dead zone here.
-			sourceKey: computed(() => store.state.room.currentSource?.id),
+			sourceKey: computed(() => roomView.value.currentSource?.id),
 		});
 
 		/**
@@ -1172,7 +1219,7 @@ export default defineComponent({
 			console.log("isIframeBasedPlayer:", isIframeBasedPlayer.value);
 		}
 		async function onPlayerReadyVimeo() {
-			await applyIsPlaying(store.state.room.isPlaying);
+			await applyIsPlaying(roomView.value.isPlaying);
 		}
 
 		const captions = useCaptions();
@@ -1332,7 +1379,8 @@ export default defineComponent({
 		}
 
 		// small helper aliases
-		const currentSource = computed(() => store.state.room.currentSource);
+		// THC fork: the film THIS viewer sees (late under `?delay=`).
+		const currentSource = computed(() => roomView.value.currentSource);
 		const production = computed(() => store.state.production);
 
 		// debug mode
