@@ -3,7 +3,12 @@
 FROM node:22-alpine3.22 AS dep-install-stage
 
 WORKDIR /app
-RUN corepack enable
+# yarn is the copy this repository carries (.yarn/releases, named by
+# .yarnrc.yml's yarnPath), never one corepack downloads: `corepack enable`
+# fetched yarn from repo.yarnpkg.com in every stage and again when the
+# container started, and one timed-out download failed the whole build
+# (2026-12-14). A new yarn version changes the file name here four times.
+RUN rm -f /usr/local/bin/yarn /usr/local/bin/yarnpkg && printf '#!/bin/sh\nexec node /app/.yarn/releases/yarn-4.1.0.cjs "$@"\n' > /usr/local/bin/yarn && chmod +x /usr/local/bin/yarn
 RUN apk update -q && apk --no-cache add libc6-compat python3 make g++ autoconf automake libtool -q
 COPY package.json yarn.lock .yarnrc.yml ./
 COPY .yarn .yarn
@@ -18,7 +23,7 @@ ENV GIT_COMMIT=$GIT_COMMIT
 
 WORKDIR /app
 RUN apk update -q && apk --no-cache add libc6-compat python3 make g++ autoconf automake libtool -q
-RUN corepack enable
+RUN rm -f /usr/local/bin/yarn /usr/local/bin/yarnpkg && printf '#!/bin/sh\nexec node /app/.yarn/releases/yarn-4.1.0.cjs "$@"\n' > /usr/local/bin/yarn && chmod +x /usr/local/bin/yarn
 COPY tsconfig.json ./
 COPY common common
 COPY client client
@@ -32,7 +37,7 @@ RUN rm -rf node_modules && yarn workspaces focus ott-server --production
 FROM node:22-alpine3.22 AS production-stage
 
 WORKDIR /app
-RUN corepack enable
+RUN rm -f /usr/local/bin/yarn /usr/local/bin/yarnpkg && printf '#!/bin/sh\nexec node /app/.yarn/releases/yarn-4.1.0.cjs "$@"\n' > /usr/local/bin/yarn && chmod +x /usr/local/bin/yarn
 COPY --from=build-stage /app /app
 RUN rm -rf client/public client/src client/.browserslistrc .eslintrc.js .gitignore client/vite.config.js client/babel.config.js docker-compose.yml /root/.npm tools crates
 
@@ -43,7 +48,7 @@ WORKDIR /app
 ENV NODE_ENV production
 ENV FFPROBE_PATH /usr/bin/ffprobe
 RUN apk update -q && apk --no-cache add curl ffmpeg -q
-RUN corepack enable
+RUN rm -f /usr/local/bin/yarn /usr/local/bin/yarnpkg && printf '#!/bin/sh\nexec node /app/.yarn/releases/yarn-4.1.0.cjs "$@"\n' > /usr/local/bin/yarn && chmod +x /usr/local/bin/yarn
 COPY docker/scripts/wait_for_db.sh /app/wait_for_db.sh
 COPY --from=production-stage /app /app
 HEALTHCHECK --interval=30s --timeout=3s CMD ( curl -f http://localhost:8080/api/status || exit 1 )
