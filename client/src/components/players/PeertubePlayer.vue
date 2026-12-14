@@ -1,5 +1,6 @@
 <template>
 	<iframe
+		v-if="peertubeUrl"
 		:title="$t('player.peertube-player')"
 		class="peertube"
 		id="peertube-player"
@@ -8,8 +9,10 @@
 </template>
 
 <script lang="ts">
-import { computed, defineComponent, onMounted } from "vue";
+import { computed, defineComponent, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { useRoute } from "vue-router";
 import { PeerTubePlayer as Peertube } from "@peertube/embed-api";
+import { announce, embedUrl, peertubeAgrees, sharingAsked } from "@/util/peertube-sharing";
 
 // CURRENTLY SOMEWHAT BROKEN
 // does not respect position syncing for some reason.
@@ -27,11 +30,22 @@ const PeertubePlayer = defineComponent({
 		const videoId = computed(() => props.videoId.split(":"));
 		const peertubeHost = computed(() => videoId.value[0]);
 		const peertubeId = computed(() => videoId.value[1]);
-		const peertubeUrl = computed(
-			() => `https://${peertubeHost.value}/videos/embed/${peertubeId.value}?controls=0&api=1`,
-		);
+		// THC fork: the embed's address is written once we know whether this
+		// film shares between viewers (util/peertube-sharing), so it loads once.
+		const route = useRoute();
+		const peertubeUrl = ref<string | undefined>();
 
-		onMounted(async () => {
+		onBeforeUnmount(() => announce(false, false));
+
+		async function load() {
+			peertubeUrl.value = undefined;
+			const share =
+				sharingAsked(route.query) &&
+				(await peertubeAgrees(peertubeHost.value, peertubeId.value));
+			peertubeUrl.value = embedUrl(peertubeHost.value, peertubeId.value, share);
+			announce(share);
+			await nextTick();
+
 			const container = document.getElementById("peertube-player");
 			if (!container) {
 				return;
@@ -42,7 +56,11 @@ const PeertubePlayer = defineComponent({
 			player.addEventListener("playbackStatusChange", onPlaybackStatusChange);
 			emit("apiready");
 			emit("ready");
-		});
+		}
+
+		onMounted(load);
+		// A new film in the same player asks again.
+		watch(() => props.videoId, load);
 
 		function onPlaybackStatusChange(status: "playing" | "paused") {
 			if (status === "playing") {
