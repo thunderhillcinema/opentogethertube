@@ -4,6 +4,7 @@
 		:class="{ 'mobile-portrait-controls': isMobilePortraitControls }"
 	>
 		<div
+			ref="controls"
 			:class="{
 				'video-controls': true,
 				'in-video': mode === 'in-video',
@@ -13,6 +14,7 @@
 		>
 			<VideoProgressSlider v-if="showAdvancedControls" :current-position="sliderPosition" />
 			<div class="controls-row2">
+<<<<<<< HEAD
 				<!-- Playback controls - Projectionist only -->
 				<BasicControls v-if="showAdvancedControls" :current-position="truePosition" />
 				<!-- Volume - Always visible -->
@@ -32,13 +34,29 @@
 				<PictureInPictureButton v-if="!isMobilePortraitControls" />
 				<!-- Layout switcher - Projectionist only (includes fullscreen button) -->
 				<LayoutSwitcher v-if="showAdvancedControls" />
+=======
+				<BasicControls :current-position="truePosition" :compact="compact" />
+				<VolumeControl :compact="compact" />
+				<TimestampDisplay :current-position="truePosition" data-cy="timestamp-display" />
+				<div class="grow"><!-- Spacer --></div>
+				<ClosedCaptionsSwitcher v-if="!compact" />
+				<PlaybackRateSwitcher v-if="!compact" />
+				<VideoSettings :compact="compact" />
+				<PictureInPictureButton />
+				<LayoutSwitcher />
+>>>>>>> upstream/master
 			</div>
 		</div>
 	</div>
 </template>
 
 <script lang="ts" setup>
+<<<<<<< HEAD
 import { computed, watch, ref, onMounted } from "vue";
+=======
+import { computed, useTemplateRef } from "vue";
+import { useElementSize } from "@vueuse/core";
+>>>>>>> upstream/master
 import BasicControls from "./BasicControls.vue";
 import ClosedCaptionsSwitcher from "./ClosedCaptionsSwitcher.vue";
 import LayoutSwitcher from "./LayoutSwitcher.vue";
@@ -54,19 +72,24 @@ const props = withDefaults(
 	defineProps<{
 		sliderPosition: number;
 		truePosition: number;
+<<<<<<< HEAD
 		controlsVisible: boolean;
 		mode: "in-video" | "outside-video";
 		isProjectionMode?: boolean;
 		isProjectionist?: boolean;
+=======
+		controlsVisible?: boolean;
+		mode?: "in-video" | "outside-video";
+>>>>>>> upstream/master
 	}>(),
 	{
-		controlsVisible: false,
 		mode: "in-video",
 		isProjectionMode: false,
 		isProjectionist: false,
 	},
 );
 
+<<<<<<< HEAD
 // Reactive state for mobile portrait detection and fullscreen
 const isMobilePortrait = ref(false);
 const isFullscreen = ref(false);
@@ -162,9 +185,18 @@ onMounted(() => {
 	// Watch for fullscreen changes
 	document.addEventListener("fullscreenchange", updateFullscreenState);
 });
+=======
+/** Below this width (in px), the full set of controls doesn't fit on one row. */
+const COMPACT_CONTROLS_WIDTH = 680;
+
+// Measure the controls instead of the viewport, because the chat panel can make the player narrow on desktop too.
+const controls = useTemplateRef("controls");
+const { width: controlsWidth } = useElementSize(controls);
+const compact = computed(() => controlsWidth.value < COMPACT_CONTROLS_WIDTH);
+>>>>>>> upstream/master
 </script>
 
-<!-- biome-ignore lint/nursery/useScopedStyles: biome migration -->
+<!-- biome-ignore lint/suspicious/useScopedStyles: biome migration -->
 <style lang="scss">
 @use "./media-controls.scss";
 @use "../../variables.scss";
@@ -219,6 +251,7 @@ onMounted(() => {
 	.controls-row2 {
 		display: flex;
 		align-items: center;
+<<<<<<< HEAD
 		gap: 8px;
 
 		// Mobile-responsive layout with horizontal scrolling
@@ -256,6 +289,11 @@ onMounted(() => {
 
 	.controls-row2 {
 		gap: 12px;
+=======
+		min-width: 0;
+		// never let the controls widen the page, which makes mobile browsers zoom out
+		overflow-x: clip;
+>>>>>>> upstream/master
 	}
 }
 </style>

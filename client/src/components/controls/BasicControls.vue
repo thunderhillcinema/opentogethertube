@@ -1,6 +1,11 @@
 <template>
+<<<<<<< HEAD
 	<div class="basic-controls flex items-center">
 		<Tooltip>
+=======
+	<div class="flex items-center">
+		<Tooltip v-if="!compact">
+>>>>>>> upstream/master
 			<TooltipTrigger as-child>
 				<Button
 					variant="ghost"
@@ -30,7 +35,7 @@
 			</TooltipTrigger>
 			<TooltipContent side="bottom">{{ $t("room.play-pause") }}</TooltipContent>
 		</Tooltip>
-		<Tooltip>
+		<Tooltip v-if="!compact">
 			<TooltipTrigger as-child>
 				<Button
 					variant="ghost"
@@ -87,7 +92,9 @@ import { useGrants } from "../composables/grants";
 
 const props = withDefaults(
 	defineProps<{
-		currentPosition: number;
+		currentPosition?: number;
+		/** Hides the seek buttons to save space. The progress slider can still be used to seek. */
+		compact?: boolean;
 	}>(),
 	{
 		currentPosition: 0,
