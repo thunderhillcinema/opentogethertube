@@ -64,6 +64,8 @@ export interface MediaPlayer {
 	 * setting volume is enough and this is a no-op.
 	 */
 	unMute?(): void;
+	/** THC fork: the player's own answer to "are you muted", where it has one. */
+	isPlayerMuted?(): boolean | undefined;
 
 	isCaptionsSupported(): boolean;
 	isQualitySupported(): boolean;
@@ -163,6 +165,12 @@ export class MediaPlayerV2 {
 			return;
 		}
 		this.player.value.unMute?.();
+	}
+	isPlayerMuted(): boolean | undefined {
+		if (!this.checkForPlayer(this.player.value)) {
+			return undefined;
+		}
+		return this.player.value.isPlayerMuted?.();
 	}
 }
 

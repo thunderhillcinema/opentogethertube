@@ -4,8 +4,10 @@ FROM node:22-bookworm-slim AS dep-install-stage
 
 WORKDIR /app
 
-# Enable Corepack (Yarn)
-RUN corepack enable
+# yarn is the copy this repository carries (.yarn/releases), never one
+# corepack downloads: see monolith.Dockerfile. A new yarn version changes the
+# file name here four times.
+RUN rm -f /usr/local/bin/yarn /usr/local/bin/yarnpkg && printf '#!/bin/sh\nexec node /app/.yarn/releases/yarn-4.1.0.cjs "$@"\n' > /usr/local/bin/yarn && chmod +x /usr/local/bin/yarn
 
 # Install build dependencies (Python needed for node-gyp, etc.)
 RUN apt-get update \
@@ -36,7 +38,7 @@ RUN apt-get update \
     python3 make g++ autoconf automake libtool \
     && rm -rf /var/lib/apt/lists/*
 
-RUN corepack enable
+RUN rm -f /usr/local/bin/yarn /usr/local/bin/yarnpkg && printf '#!/bin/sh\nexec node /app/.yarn/releases/yarn-4.1.0.cjs "$@"\n' > /usr/local/bin/yarn && chmod +x /usr/local/bin/yarn
 
 # Copy TS config and sources
 COPY tsconfig.json ./
@@ -63,7 +65,7 @@ RUN rm -rf node_modules \
 FROM node:22-bookworm-slim AS production-stage
 
 WORKDIR /app
-RUN corepack enable
+RUN rm -f /usr/local/bin/yarn /usr/local/bin/yarnpkg && printf '#!/bin/sh\nexec node /app/.yarn/releases/yarn-4.1.0.cjs "$@"\n' > /usr/local/bin/yarn && chmod +x /usr/local/bin/yarn
 
 # Copy built application
 COPY --from=build-stage /app /app
@@ -94,7 +96,7 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends curl ffmpeg netcat-openbsd \
     && rm -rf /var/lib/apt/lists/*
 
-RUN corepack enable
+RUN rm -f /usr/local/bin/yarn /usr/local/bin/yarnpkg && printf '#!/bin/sh\nexec node /app/.yarn/releases/yarn-4.1.0.cjs "$@"\n' > /usr/local/bin/yarn && chmod +x /usr/local/bin/yarn
 
 COPY docker/scripts/wait_for_db.sh /app/wait_for_db.sh
 COPY --from=production-stage /app /app

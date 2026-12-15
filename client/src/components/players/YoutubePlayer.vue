@@ -76,6 +76,7 @@ interface YoutubePlayerApi {
 	loadVideoById: (videoId: string) => void;
 	getVideoLoadedFraction: () => number;
 	setSize: (width: string, height: string) => void;
+	isMuted?: () => boolean;
 }
 
 interface Props {
@@ -247,6 +248,10 @@ function unMute(): void {
 	player.value?.unMute();
 }
 
+function isPlayerMuted(): boolean | undefined {
+	return player.value?.isMuted?.();
+}
+
 function isCaptionsSupported(): boolean {
 	return true;
 }
@@ -404,6 +409,7 @@ defineExpose({
 	setVolume,
 	mute,
 	unMute,
+	isPlayerMuted,
 	isCaptionsSupported,
 	isCaptionsEnabled,
 	setCaptionsEnabled,

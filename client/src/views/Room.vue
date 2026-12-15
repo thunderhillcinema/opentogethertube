@@ -399,6 +399,7 @@ import { KeyboardShortcuts, RoomKeyboardShortcutsKey } from "@/util/keyboard-sho
 import VideoControls from "@/components/controls/VideoControls.vue";
 import AudiencePlayButton from "@/components/AudiencePlayButton.vue";
 import { usePlaybackStall } from "@/util/playback-stall";
+import { useAudienceSound } from "@/util/audience-sound";
 import RestoreQueue from "@/components/RestoreQueue.vue";
 import VoteSkip from "@/components/VoteSkip.vue";
 import { waitForToken } from "@/util/token";
@@ -1088,12 +1089,15 @@ export default defineComponent({
 		}
 
 		function onClickUnblockPlayback(): void {
+			audienceSound.onTapToPlay();
 			player?.setPosition(truePosition.value);
 			applyIsPlaying(store.state.room.isPlaying);
 		}
 
 		function onPlayerApiReady() {
 			console.debug("internal player API is now ready");
+			// Once per player instance: a new one is muted again.
+			audienceSound.onNewPlayer();
 		}
 
 		/**
@@ -1142,26 +1146,22 @@ export default defineComponent({
 		 * `:start-muted="shieldPlayerSurface"` on OmniPlayer) so the browser lets
 		 * it autoplay at all — a gesture on our overlay never reaches the nested
 		 * YouTube iframe, so with-sound autoplay is impossible and muted autoplay
-		 * is the only start there is. `audienceMuted` tracks whether this viewer
-		 * has lifted that yet; it stays muted across film cuts once set false (the
-		 * player keeps its unmuted state), so sound is a one-time tap per session.
+		 * is the only start there is. The mute is the PLAYER's and a player is
+		 * rebuilt between films of a conducted broadcast; the wish for sound is
+		 * the viewer's, for the session (`useAudienceSound`).
 		 */
-		const audienceMuted = ref(true);
-
-		// Playing, but still muted: sound is the one thing missing. Gated on the
-		// same shield as the stall so a projectionist (who drives the player) and
-		// a normal room never see the prompt.
-		const needsUnmute = computed(
-			() => shieldPlayerSurface.value && localPlaying.value && audienceMuted.value,
-		);
+		const audienceSound = useAudienceSound({
+			shielded: shieldPlayerSurface,
+			localPlaying,
+			unMute: () => player.unMute(),
+			isPlayerMuted: () => player.isPlayerMuted(),
+		});
+		const needsUnmute = audienceSound.needsUnmute;
 
 		// Answered locally, inside the tap: the room is already playing, so asking
-		// it changes nothing. `unMute` lifts YouTube's mute (distinct from volume,
-		// which `setVolume` already restored on api-ready), and the overlay clears
-		// because `needsUnmute` goes false.
+		// it changes nothing.
 		function onClickUnmute(): void {
-			player.unMute();
-			audienceMuted.value = false;
+			audienceSound.onTapForSound();
 		}
 
 		function onPlayerReady() {
