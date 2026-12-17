@@ -79,6 +79,16 @@ describe("useAudienceSound", () => {
 		expect(s.unMute).toHaveBeenCalledTimes(3);
 	});
 
+	it("a player that starts with its sound is never asked for a tap", () => {
+		const shielded = ref(true);
+		const localPlaying = ref(false);
+		const unMute = vi.fn();
+		const s = useAudienceSound({ shielded, localPlaying, unMute, startsMuted: () => false });
+		s.onNewPlayer();
+		localPlaying.value = true;
+		expect(s.needsUnmute.value).toBe(false);
+	});
+
 	it("never asks an unshielded viewer", () => {
 		const s = setup();
 		s.shielded.value = false;

@@ -1154,6 +1154,7 @@ export default defineComponent({
 			shielded: shieldPlayerSurface,
 			localPlaying,
 			unMute: () => player.unMute(),
+			startsMuted: () => store.state.room.currentSource?.service === "youtube",
 			isPlayerMuted: () => player.isPlayerMuted(),
 		});
 		const needsUnmute = audienceSound.needsUnmute;

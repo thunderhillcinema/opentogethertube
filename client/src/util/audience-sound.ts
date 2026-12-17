@@ -24,6 +24,12 @@ export interface AudienceSoundOptions {
 	localPlaying: Ref<boolean>;
 	/** Lift the current player's mute. */
 	unMute: () => void;
+	/**
+	 * Does the player on screen start muted? Only YouTube's does (`startMuted`);
+	 * every other player starts with its sound, and asking for a tap there is
+	 * a prompt over a film already heard.
+	 */
+	startsMuted?: () => boolean;
 	/** The current player's own answer, where it has one. */
 	isPlayerMuted?: () => boolean | undefined;
 }
@@ -34,7 +40,7 @@ export function useAudienceSound(opts: AudienceSoundOptions) {
 
 	/** A new player instance: it starts muted whatever the last one was. */
 	function onNewPlayer(): void {
-		playerMuted.value = true;
+		playerMuted.value = opts.startsMuted ? opts.startsMuted() : true;
 		if (wantsSound.value) {
 			opts.unMute();
 			playerMuted.value = false;
